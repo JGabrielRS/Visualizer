@@ -323,7 +323,7 @@ export default function Home() {
                   <div className={styles.infoDivDir}>
                     <label className={styles.infoLabel}>BITRATE</label>
                     <p className={styles.infoText}>
-                      {audioRef ? `${Math.round((file.size * 8) / audioRef.current.duration / 1000)} kbps` : "--"}
+                      {audioRef.current ? `${Math.round((file.size * 8) / audioRef.current.duration / 1000)} kbps` : "--"}
                     </p>
                   </div>
                 </div>
