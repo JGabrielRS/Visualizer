@@ -1,16 +1,13 @@
-
 "use client";
 
 import { useEffect, useRef } from "react";
 import styles from "./Visualizer.module.css";
-import { hexToHsl, clamp } from "../utils/hexToHsl"
 
 export default function Visualizer({
     analyserRef,
     active,
     mode = "mesh-frequency",
-    randomBaseColor = "#fefefe",
-    hueRange = 55
+    color = "#000000"
 }) {
     const canvasRef = useRef(null);
 
@@ -31,10 +28,10 @@ export default function Visualizer({
 
         const isFrequency =
             mode === "mesh-frequency" ||
-            mode === "frequency-bars";
+            mode === "frequency-bars" ||
+            mode === "pill-bars";
 
         const isWaveform =
-            mode === "mesh-waveform" ||
             mode === "oscilloscope";
 
         if (!isFrequency && !isWaveform) {
@@ -44,18 +41,9 @@ export default function Visualizer({
 
         let animationId;
         let time = 0;
-
-        // Cor principal da paleta
-        const baseHsl = hexToHsl(randomBaseColor);
-
-        // Controle da transição de cores
-        let currentHueShift = 0;
-        let targetHueShift = 0;
-
-        let colorProgress = 0;
         let previousFrame = performance.now();
 
-        // Intensidade suavizada dos graves
+        // Intensidade suavizada dos graves (mantida para o movimento da malha)
         let smoothedBass = 0;
 
         const columns = 80;
@@ -92,9 +80,8 @@ export default function Visualizer({
                 analyser.getByteTimeDomainData(waveformData);
             }
 
-            // Calcula a intensidade dos graves
+            // Calcula a intensidade dos graves (para a animação)
             let bassRaw = 0;
-
             const bassSamples = Math.min(20, frequencyData.length);
 
             for (let i = 0; i < bassSamples; i++) {
@@ -102,97 +89,24 @@ export default function Visualizer({
             }
 
             bassRaw /= bassSamples * 255;
-
-            // Aumenta a resposta dos graves
             bassRaw = Math.min(bassRaw * 1.7, 1);
 
-            // Suaviza a intensidade
             smoothedBass += (
                 bassRaw - smoothedBass
             ) * (1 - Math.exp(-delta / 180));
 
             const bass = smoothedBass;
 
-            // Controle das cores aleatórias
-            colorProgress += delta * (1 + bass * 4);
-
-            if (colorProgress >= 5000) {
-                colorProgress %= 5000;
-
-                targetHueShift = (
-                    Math.random() * 2 - 1
-                ) * hueRange * (0.65 + bass * 0.35);
-            }
-
-            // Transição das cores
-            const transitionDuration = 1600 - bass * 1100;
-
-            const transition = 1 - Math.exp(
-                -delta / transitionDuration
-            );
-
-            currentHueShift += (
-                targetHueShift - currentHueShift
-            ) * transition;
-
             ctx.clearRect(0, 0, width, height);
-
-            // Cria o gradiente
-            const gradient = ctx.createLinearGradient(
-                0, 0, width, 0
-            );
-
-            const centerHue = (
-                baseHsl.h + currentHueShift + 360
-            ) % 360;
-
-            // Variações próximas da cor principal
-            const stops = [
-                { position: 0, hue: -12, sat: 4, light: 0 },
-                { position: 0.25, hue: -6, sat: 10, light: 10 },
-                { position: 0.5, hue: 0, sat: 4, light: -4 },
-                { position: 0.75, hue: 7, sat: 12, light: 7 },
-                { position: 1, hue: 14, sat: 5, light: 2 }
-            ];
-
-            stops.forEach((stop) => {
-                const hue = (
-                    centerHue + stop.hue + 360
-                ) % 360;
-
-                const saturation = clamp(
-                    baseHsl.s + stop.sat,
-                    35,
-                    95
-                );
-
-                const lightness = clamp(
-                    baseHsl.l + stop.light,
-                    25,
-                    80
-                );
-
-                gradient.addColorStop(
-                    stop.position,
-                    `hsl(${hue}, ${saturation}%, ${lightness}%)`
-                );
-            });
-
-            // O brilho também responde aos graves
-            ctx.shadowColor = `hsl(${centerHue}, ${baseHsl.s}%, ${baseHsl.l}%)`;
-            ctx.shadowBlur = 5 + bass * 15;
 
             // Oscilloscope
             if (mode === "oscilloscope") {
                 ctx.beginPath();
-                ctx.shadowBlur = 0;
-
-                ctx.lineWidth = 2;
-                ctx.strokeStyle = gradient;
+                ctx.lineWidth = 1.5;
+                ctx.strokeStyle = color;
 
                 const samples = Math.min(waveformData.length, Math.floor(width * 1.5));
                 const step = waveformData.length / samples;
-
                 const sliceWidth = width / (samples - 1);
 
                 for (let i = 0; i < samples; i++) {
@@ -213,14 +127,51 @@ export default function Visualizer({
                 return;
             }
 
+            // Pill Bars (centralizado e focado nas frequências ativas)
+            if (mode === "pill-bars") {
+                const centerY = height / 2;
+                const barWidth = 4;
+                const barGap = 6;
+                const stepX = barWidth + barGap;
+
+                // 1. Ocupa apenas uma parte da largura e centraliza
+                const contentWidth = width * 0.9;
+                const numBars = Math.floor(contentWidth / stepX);
+                const totalBarsWidth = numBars * stepX - barGap;
+                const startX = (width - totalBarsWidth) / 2; // margem igual na esquerda e direita
+
+                // 2. Usa só as frequências mais ativas (ex: primeiros 60% do array)
+                const usableFrequencyLength = Math.floor(frequencyData.length * 0.9);
+
+                ctx.strokeStyle = color;
+                ctx.lineWidth = barWidth;
+                ctx.lineCap = "round";
+
+                const maxBarHeight = height * 0.8;
+
+                for (let i = 0; i < numBars; i++) {
+                    const dataIndex = Math.floor((i / numBars) * usableFrequencyLength);
+                    const value = frequencyData[dataIndex] / 255;
+
+                    const barHeight = Math.max(barWidth, value * maxBarHeight);
+                    const halfHeight = barHeight / 2;
+                    const x = startX + i * stepX + barWidth / 2;
+
+                    ctx.beginPath();
+                    ctx.moveTo(x, centerY - halfHeight);
+                    ctx.lineTo(x, centerY + halfHeight);
+                    ctx.stroke();
+                }
+
+                return;
+            }
 
             // Frequency Bars
             if (mode === "frequency-bars") {
-                ctx.shadowBlur = 0;
                 const barWidth = 5;
                 const barGap = 3;
 
-                ctx.fillStyle = gradient;
+                ctx.fillStyle = color;
 
                 for (let i = 0; i < frequencyData.length; i++) {
                     const barHeight =
@@ -251,7 +202,6 @@ export default function Visualizer({
                     const meshTop = (height - meshHeight) / 2;
 
                     const baseY = meshTop + (row / rows) * meshHeight;
-
                     const position = col / columns;
 
                     let audioValue = 0;
@@ -260,14 +210,11 @@ export default function Visualizer({
                         const index = Math.floor(
                             position * (frequencyData.length - 1)
                         );
-
                         audioValue = frequencyData[index] / 255;
-
                     } else {
                         const index = Math.floor(
                             position * (waveformData.length - 1)
                         );
-
                         audioValue =
                             (waveformData[index] - 128) / 128;
                     }
@@ -315,7 +262,7 @@ export default function Visualizer({
             }
 
             // Estilo da malha
-            ctx.strokeStyle = gradient;
+            ctx.strokeStyle = color;
             ctx.lineWidth = 1;
 
             // Linhas horizontais
@@ -368,8 +315,7 @@ export default function Visualizer({
         analyserRef,
         active,
         mode,
-        randomBaseColor,
-        hueRange
+        color
     ]);
 
     return (

@@ -20,6 +20,7 @@ export default function Home() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [visualizerMode, setVisualizerMode] = useState("mesh-frequency");
   const [introVisible, setIntroVisible] = useState(true);
+  const [sampleRate, setSampleRate] = useState(null);
 
   const hideIntroTimeout = useRef(null);
   const touchStartY = useRef(0);
@@ -60,6 +61,7 @@ export default function Home() {
   function initializeAudio() {
     if (!audioCtx.current) {
       audioCtx.current = new AudioContext();
+      setSampleRate(audioCtx.current.sampleRate);
 
       analyser.current = audioCtx.current.createAnalyser();
       if (visualizerMode === "oscilloscope" || visualizerMode === "frequency-bars") {
@@ -111,7 +113,7 @@ export default function Home() {
     "DANIEL CAESAR": "#164cf4"
   };
 
-  const baseColor = paletteBaseColor[artist.toUpperCase()] ?? "#888888";
+  const baseColor = "#000000";
 
   const activeLineIndex = lyricLines.findLastIndex(
     (line) => line.time <= currentTime
@@ -202,44 +204,12 @@ export default function Home() {
           }
         }}
       >
-        <div
-          className={`${styles.intro} ${introVisible ? "" : styles.introHidden
-            }`}
-        >
-          <div className={styles.buttonContainer}>
-            <label className={styles.fileInput}>
-              Selecionar música
-              <input
-                type="file"
-                accept=".mp3,.wav,.m4a,.aac,.flac,.ogg,.oga,.aif,.aiff"
-                onChange={(e) => setFile(e.target.files[0])}
-              />
-            </label>
-            {file ? (
-              <>
-                <audio
-                  ref={audioRef}
-                  src={audioUrl}
-                  controls
-                  preload="metadata"
-                  onPlay={handlePlay}
-                  onPause={() => setIsPlaying(false)}
-                  onTimeUpdate={() => {
-                    setCurrentTime(audioRef.current.currentTime);
-                  }}
-                />
-                <label className={styles.fileInput}>
-                  <button
-                    className={styles.visualizerButton}
-                    onClick={() => setIsModalOpen(true)}
-                  >
-                    Visualizers
-                  </button>
-                </label>
-              </>
-            ) : ""}
+        {title && artist ? (<div className={styles.blackBackground}>
+          <div className={styles.songInfo}>
+            <h1>{title}</h1>
+            <h3>{artist}</h3>
           </div>
-        </div>
+        </div>) : ""}
         {isModalOpen && (
           <div
             className={styles.modalOverlay}
@@ -262,7 +232,7 @@ export default function Home() {
 
               <div className={styles.visualizerOptions}>
                 {[
-                  { id: "mesh-waveform", name: "Mesh Waveform" },
+                  { id: "pill-bars", name: "Pill Bars" },
                   { id: "mesh-frequency", name: "Mesh Frequency" },
                   { id: "oscilloscope", name: "Oscilloscope" },
                   { id: "frequency-bars", name: "Frequency Bars" }
@@ -286,43 +256,155 @@ export default function Home() {
             </div>
           </div>
         )}
-        <div style={{ textAlign: "center" }}>
-          <h1>{title}</h1>
-          <h4>{artist}</h4>
-        </div>
-        <div className={styles.lyricsContainer}>
-          {loading ? (
-            <p>Buscando letra...</p>
-          ) : (
-            <div className={styles.lyrics}>
-              {lyricLines.length > 0 && (
-                <>
-                  <p className={styles.activeLyric}>
-                    {lyricLines[activeLineIndex]?.text}
-                  </p>
+        {file && (
+          <div className={styles.lyricsAndInfoContainer}>
+            <div className={styles.lyricsContainer}>
+              {loading ? (
+                <p>Buscando letra...</p>
+              ) : (
+                <div className={styles.lyrics}>
+                  {lyricLines.length > 0 && (
+                    <>
+                      {activeLineIndex >= 1 && (
+                        <p className={styles.nextLyric}>
+                          {lyricLines[activeLineIndex - 1]?.text}
+                        </p>
+                      )}
 
-                  {activeLineIndex >= 0 && (
-                    <p className={styles.nextLyric}>
-                      {lyricLines[activeLineIndex + 1]?.text}
-                    </p>
+                      <p className={styles.activeLyric}>
+                        {lyricLines[activeLineIndex]?.text}
+                      </p>
+
+                      {activeLineIndex >= 0 && (
+                        <p className={styles.nextLyric}>
+                          {lyricLines[activeLineIndex + 1]?.text}
+                        </p>
+                      )}
+                    </>
                   )}
-                </>
+                </div>
               )}
             </div>
-          )}
+            <div className={styles.infoContainer}>
+              <div className={styles.animation}>
+                <div className={isPlaying ? styles.notes : styles.notesDisabled}>
+                  <img src="/note1.png" alt="note1" className={styles.noteImage1} />
+                  <img src="/note2.png" alt="note2" className={styles.noteImage2} />
+                  <img src="/note3.png" alt="note3" className={styles.noteImage3} />
+                </div>
+                <div className={styles.character}>
+                  <img src="/head.png" alt="head" className={isPlaying ? styles.headImageActive : styles.headImage} />
+                  <img src="/body.png" alt="body" className={styles.bodyImage} />
+                </div>
+              </div>
+              <hr className={styles.divider} />
+              <div className={styles.infos}>
+                <div className={styles.infoTexts}>
+                  <div className={styles.infoDivUP}>
+                    <label className={styles.infoLabel}>FREQ</label>
+                    <p className={styles.infoText}>
+                      {sampleRate ? `${(sampleRate / 1000).toFixed(1)} kHz` : "--"}
+                    </p>
+                  </div>
+                  <div className={styles.infoDivDirUP}>
+                    <label className={styles.infoLabel}>EXT</label>
+                    <p className={styles.infoText}>
+                      .{file?.name.split(".").pop() || "--"}
+                    </p>
+                  </div>
+                </div>
+                <div className={styles.infoTexts}>
+                  <div className={styles.infoDiv}>
+                    <label className={styles.infoLabel}>SIZE</label>
+                    <p className={styles.infoText}>
+                      {file ? `${(file.size / (1024 * 1024)).toFixed(1)} MB` : "--"}
+                    </p>
+                  </div>
+                  <div className={styles.infoDivDir}>
+                    <label className={styles.infoLabel}>BITRATE</label>
+                    <p className={styles.infoText}>
+                      {audioRef ? `${Math.round((file.size * 8) / audioRef.current.duration / 1000)} kbps` : "--"}
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <hr className={styles.divider} />
+              <div className={styles.aboutMeInfo}>
+                <a href="https://github.com/JGabrielRS" target="_blank" rel="noopener noreferrer">
+                  <img src="/github-svgrepo-com.svg" alt="GitHub Logo" className={styles.githubLogo} />
+                  JGabrielRS
+                </a>
+              </div>
+              <img src="/qr-code.png" alt="QR Code" className={styles.qrCode} />
+            </div>
+          </div>)
+        }
+        {
+          file && (
+            <div className={styles.visualizerContainer}>
+              <Visualizer
+                analyserRef={analyser}
+                active={isPlaying}
+                mode={visualizerMode}
+                color={baseColor}
+                hueRange={55}
+              />
+            </div>)
+        }
+        <div
+          className={`${styles.intro} ${introVisible ? "" : styles.introHidden
+            }`}
+        >
+
+          {file ? (
+            <div className={styles.blackBackground}>
+              <div className={styles.buttonContainer}>
+                <audio
+                  ref={audioRef}
+                  src={audioUrl}
+                  controls
+                  preload="metadata"
+                  onPlay={handlePlay}
+                  onPause={() => setIsPlaying(false)}
+                  onTimeUpdate={() => {
+                    setCurrentTime(audioRef.current.currentTime);
+                  }}
+                />
+                <div className={styles.otherButtons}>
+                  <div className={styles.verticalDivider}></div>
+                  <label className={styles.fileInput}>
+                    Selecionar música
+                    <input
+                      type="file"
+                      accept=".mp3,.wav,.m4a,.aac,.flac,.ogg,.oga,.aif,.aiff"
+                      onChange={(e) => setFile(e.target.files[0])}
+                    />
+                  </label>
+                  <div className={styles.verticalDivider}></div>
+                  <label className={styles.fileInput}>
+                    <button
+                      className={styles.visualizerButton}
+                      onClick={() => setIsModalOpen(true)}
+                    >
+                      Visualizers
+                    </button>
+                  </label>
+                </div>
+              </div>
+            </div>
+          ) :
+            <div className={styles.centralizedDiv}>
+              <label className={styles.fileInput}>
+                Selecionar música
+                <input
+                  type="file"
+                  accept=".mp3,.wav,.m4a,.aac,.flac,.ogg,.oga,.aif,.aiff"
+                  onChange={(e) => setFile(e.target.files[0])}
+                />
+              </label>
+            </div>}
         </div>
-        <div className={styles.visualizerContainer}>
-          {file && (
-            <Visualizer
-              analyserRef={analyser}
-              active={isPlaying}
-              mode={visualizerMode}
-              randomBaseColor={baseColor}
-              hueRange={55}
-            />
-          )}
-        </div>
-      </main>
-    </div>
+      </main >
+    </div >
   );
 }
